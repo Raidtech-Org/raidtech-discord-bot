@@ -1,0 +1,12 @@
+# Discord
+discord.py==2.6.4
+
+# KumaCord
+aiohttp==3.13.3
+
+# Configuration
+python-dotenv==1.2.1
+
+# Roadmap Notifier
+beautifulsoup4==4.14.2
+playwright==1.56.0

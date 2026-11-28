@@ -1,0 +1,15 @@
+services:
+  raidtech-discord-bot:
+    build: .
+    container_name: raidtech-discord-bot
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      TZ: Europe/Paris
+
+    volumes:
+      - ./data/uptime_kuma:/app/data/uptime_kuma
+      - ./data/roadmap:/app/data/roadmap
