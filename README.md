@@ -43,6 +43,24 @@ Bring product updates and releases straight to your community.
 - Retries failed Discord deliveries without marking them as sent.
 - Generates a page screenshot with Playwright and attaches it when available.
 
+### 🔗 One Discord identity (optional)
+
+Link Discord once, use it everywhere in Raidtech.
+
+- Recognizes people through the link already used by JellyfinSecurity and Raidtech RPC (Discord → Authentik → Jellyfin).
+- That single link gives Discord sign-in on Jellyfin, mentions on Discord and Rich Presence.
+- Copies verified Discord IDs into Seerr, so Seerr's own notifications mention the right people.
+- `/lier` shows your link status with a button to link; `/notifs on|off` turns mentions on or off.
+
+### 📺 Media releases (optional)
+
+Announces what comes out, and tells the people who care.
+
+- One message per release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar), edited as it moves from *pending* to *available in Jellyfin* (or *missing*).
+- Pings people once, when it becomes available: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series.
+- Buttons to open the media in Jellyfin, Seerr and the calendar.
+- The first run records the backlog silently instead of flooding the channel.
+
 ### 🧩 Modular by design
 
 - One `commands.Bot` instance and one Discord gateway connection.
@@ -73,9 +91,19 @@ Raidtech Discord Bot
 │   │   ├── providers.py
 │   │   └── state.py
 │   │
-│   └── roadmap/               Roadmap release notifications
-│       └── __init__.py
+│   ├── roadmap/               Roadmap release notifications
+│   │   └── __init__.py
+│   │
+│   ├── identity/              Discord ↔ Jellyfin ↔ Seerr directory, /lier, /notifs
+│   │   ├── __init__.py
+│   │   ├── resolver.py
+│   │   └── service.py
+│   │
+│   └── media_releases/        Release announcements from Raidtech Calendar
+│       ├── __init__.py
+│       └── logic.py
 │
+├── tests/                     pytest suite for the optional modules
 ├── data/                      Runtime data (not versioned)
 ├── docs/
 │   └── ADDING_MODULES.md      Module development guide
@@ -92,8 +120,9 @@ Raidtech Discord Bot
 2. `core/bot.py` creates the single Discord client.
 3. During `setup_hook()`, the bot opens one shared HTTP session.
 4. Each extension is loaded and registers its own Cog and background tasks.
-5. Modules run independently while sharing the same bot instance.
-6. When the bot shuts down, the shared HTTP session is closed.
+5. Optional modules are loaded only when their settings exist, and slash commands are synced once every module is loaded.
+6. Modules run independently while sharing the same bot instance. Other modules reach the account directory through `bot.identity`.
+7. When the bot shuts down, the shared HTTP session is closed.
 
 ---
 
@@ -106,6 +135,8 @@ Raidtech Discord Bot
 - An Uptime Kuma Status Page URL, or an Uptime Kuma API URL and API key
 - A Roadmap API endpoint returning a JSON array of events
 - The public base URL of your Roadmap website
+- Optional, for the Identity module: an Authentik instance with a Discord source, the JellyfinSecurity (TwoFactorAuth) plugin, and/or Seerr
+- Optional, for Media releases: Raidtech Calendar with `BOT_API_TOKEN` set
 
 ### 1. Clone the repository
 
@@ -193,6 +224,19 @@ These modules only load when configured, so the bot keeps working without them.
 
 `DISCORD_GUILD_ID` (optional) registers slash commands on that server instantly. Without it they are registered globally, which can take up to an hour.
 
+#### Setting up the Authentik token
+
+The bot only needs to read Discord connections and user ids.
+
+1. **Directory → Users → Create Service account** named `raidtech-bot`.
+2. **Directory → Groups → Create** a `raidtech-bot` group, give it a role with only `view_user` and `view_useroauthsourceconnection` (the Raidtech RPC role `raidtech-rpc-read` fits), and **add the service account to the group**.
+3. **Directory → Tokens and App passwords → Create** an *API Token* for `raidtech-bot`, without expiry, and put it in `AUTHENTIK_TOKEN`.
+
+> [!IMPORTANT]
+> If the service account is not in the group, Authentik does not fail: it returns empty lists. The log then says `0 liés (vérifiés)` although people did link their account.
+
+The bot's Discord role needs, in the announcement channel: *View Channel*, *Send Messages*, *Embed Links* and *Read Message History*. If `/lier` does not show up, re-invite the bot with the `applications.commands` scope.
+
 Channel IDs have fallback values in `config.py`. Set your own IDs in `.env` when deploying to another Discord server.
 
 ---
@@ -205,6 +249,9 @@ The Compose file mounts module data outside the container:
 |---|---|---|
 | `./data/uptime_kuma` | `/app/data/uptime_kuma` | Dashboard state and cached branding assets |
 | `./data/roadmap` | `/app/data/roadmap` | SQLite release history |
+| `./data/identity` | `/app/data/identity` | People who turned mentions off (`/notifs off`) |
+| `./data/media_releases` | `/app/data/media_releases` | Posted announcement messages and their status |
+| TwoFactorAuth `users` folder | `/twofactor` (read-only) | JellyfinSecurity links, read by the Identity module |
 
 Keep the `data/` directory when updating or recreating the container. It contains state that prevents duplicate messages and allows the dashboard to reuse its existing Discord message.
 
@@ -240,7 +287,10 @@ playwright install --with-deps chromium
 
 ```bash
 python -m unittest test_roadmap.py
+pip install pytest && python -m pytest -q tests
 ```
+
+Every push to `main` runs the pytest suite in GitHub Actions.
 
 ### Add a module
 
@@ -259,7 +309,7 @@ Read the **[Adding Modules guide](docs/ADDING_MODULES.md)** for a complete walkt
 | Follow logs | `docker compose logs -f` |
 | Restart | `docker compose restart` |
 | Check status | `docker compose ps` |
-| Run tests | `python -m unittest test_roadmap.py` |
+| Run tests | `python -m unittest test_roadmap.py` and `python -m pytest -q tests` |
 
 ---
 
