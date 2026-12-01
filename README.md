@@ -164,6 +164,35 @@ All settings are loaded from environment variables. See [`.env.example`](.env.ex
 
 **Uptime Kuma connection:** configure either `KUMA_STATUSPAGE_URL`, or both `KUMA_API_URL` and `KUMA_API_KEY`.
 
+### Optional modules
+
+These modules only load when configured, so the bot keeps working without them.
+
+**🔗 Identity**: one Discord identity across the Raidtech services. A person counts as *linked* when their Discord account is tied to their Jellyfin account through the same chain as JellyfinSecurity and Raidtech RPC (Discord → Authentik Discord source → Authentik uid → TwoFactorAuth `SsoLinks` → Jellyfin user). That single link enables Discord sign-in on Jellyfin, mentions, and Raidtech RPC. The Discord ID typed in a Seerr profile is used as an unverified fallback, for mentions only. Verified IDs are copied into Seerr so its own notifications mention the right people. A source that fails (Authentik down, broken mount) never unlinks anybody. Commands: `/lier` shows your link status with a button to link, `/notifs on|off` turns mentions on or off.
+
+| Variable | Description |
+|---|---|
+| `AUTHENTIK_URL`, `AUTHENTIK_TOKEN` | Authentik API. Use a dedicated service account limited to `view_user` + `view_useroauthsourceconnection` |
+| `AUTHENTIK_DISCORD_SOURCE` | Slug of the Discord source (default: `discord`) |
+| `TWOFACTOR_USERS_DIR` | Read-only mount of the TwoFactorAuth plugin's `users` folder (default in compose: `/twofactor`) |
+| `JELLYFIN_OIDC_PROVIDER_ID` | JellyfinSecurity provider id (default: `connect-with-discord`) |
+| `SEERR_URL`, `SEERR_API_KEY` | Seerr / Jellyseerr API |
+| `IDENTITY_SYNC_SEERR` | Copy verified Discord IDs into Seerr (default: `true`) |
+| `DISCORD_LINK_URL` | Link page shown by `/lier` (Jellyfin preferences, where the RPC panel lives) |
+| `IDENTITY_REFRESH_SECONDS` | Refresh interval (default: `600`) |
+
+**📺 Media releases**: posts each release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar) in a channel, as one message that is edited as it moves from *pending* to *available in Jellyfin* (or *missing*). People who requested the media on Seerr, have it in their watchlist or favorites, or watched the series recently are pinged once, when it becomes available. The first run never floods the channel with the backlog.
+
+| Variable | Description |
+|---|---|
+| `MEDIA_RELEASES_CHANNEL_ID` | Channel receiving the announcements |
+| `CALENDAR_API_URL` | `https://<calendar>/api/announcements` |
+| `CALENDAR_API_TOKEN` | Same value as `BOT_API_TOKEN` in the calendar |
+| `MEDIA_RELEASES_POLL_SECONDS` | Polling interval (default: `300`) |
+| `MEDIA_RELEASES_LOOKBACK_DAYS` | Releases older than this are not announced late (default: `2`) |
+
+`DISCORD_GUILD_ID` (optional) registers slash commands on that server instantly. Without it they are registered globally, which can take up to an hour.
+
 Channel IDs have fallback values in `config.py`. Set your own IDs in `.env` when deploying to another Discord server.
 
 ---

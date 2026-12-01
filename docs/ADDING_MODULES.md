@@ -76,17 +76,26 @@ The `setup()` function is the extension entry point. The extension loader calls 
 
 ## 4. Register the extension
 
-Open `core/bot.py` and add your module's dotted Python path to the `extensions` tuple inside `setup_hook()`.
+Open `core/bot.py` and add your module's dotted Python path to the `extensions` list inside `setup_hook()`.
 
 For example:
 
 ```python
-extensions = (
+extensions = [
     "modules.uptime_kuma",
     "modules.roadmap",
     "modules.my_module",
-)
+]
 ```
+
+An optional module is appended only when its settings exist, like `modules.identity` and `modules.media_releases`:
+
+```python
+if self.settings.my_module is not None:
+    extensions.append("modules.my_module")
+```
+
+Slash commands declared with `app_commands` in a Cog are synced automatically after all extensions load (instantly on `DISCORD_GUILD_ID` when set). Other modules can reach the account directory through `bot.identity` (`None` when the Identity module is disabled).
 
 The name must match the package path exactly. The bot will load extensions in the order listed.
 

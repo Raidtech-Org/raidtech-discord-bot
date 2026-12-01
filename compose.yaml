@@ -13,3 +13,8 @@ services:
     volumes:
       - ./data/uptime_kuma:/app/data/uptime_kuma
       - ./data/roadmap:/app/data/roadmap
+      - ./data/identity:/app/data/identity
+      - ./data/media_releases:/app/data/media_releases
+      # JellyfinSecurity / TwoFactorAuth links, read-only (same mount as Raidtech RPC).
+      # Only UserId and SsoLinks are read. Remove this line if you don't use the plugin.
+      - /mnt/.ix-apps/app_mounts/jellyfin/config/plugins/configurations/TwoFactorAuth/users:/twofactor:ro

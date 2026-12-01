@@ -22,15 +22,23 @@ class RaidtechBot(commands.Bot):
 
         self.settings = settings
         self.http_session = None
+        # Set by modules.identity when it is configured.
+        self.identity = None
 
     async def setup_hook(self):
         # Création de la session HTTP partagée avant le chargement des modules.
         self.http_session = aiohttp.ClientSession()
 
-        extensions = (
+        extensions = [
             "modules.uptime_kuma",
             "modules.roadmap",
-        )
+        ]
+
+        # Optional modules are only loaded when configured.
+        if self.settings.identity is not None:
+            extensions.append("modules.identity")
+        if self.settings.media_releases is not None:
+            extensions.append("modules.media_releases")
 
         for extension in extensions:
             try:
@@ -42,6 +50,22 @@ class RaidtechBot(commands.Bot):
                     extension,
                 )
                 raise
+
+        await self.sync_commands()
+
+    async def sync_commands(self):
+        if not self.tree.get_commands():
+            return
+        try:
+            if self.settings.guild_id:
+                guild = discord.Object(id=self.settings.guild_id)
+                self.tree.copy_global_to(guild=guild)
+                synced = await self.tree.sync(guild=guild)
+            else:
+                synced = await self.tree.sync()
+            log.info("Commandes slash synchronisées : %s", ", ".join(c.name for c in synced))
+        except discord.HTTPException:
+            log.exception("Synchronisation des commandes slash impossible")
 
     async def on_ready(self):
         log.info(

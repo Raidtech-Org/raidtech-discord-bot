@@ -47,12 +47,106 @@ class RoadmapConfig:
     db_path: Path
 
 
+def optional_int(name: str) -> int | None:
+    value = optional(name)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        raise RuntimeError(f"{name} doit être un nombre entier")
+
+
+def flag(name: str, default: bool) -> bool:
+    value = optional(name)
+    if value is None:
+        return default
+    return value.lower() in ("1", "true", "yes", "oui", "on")
+
+
+@dataclass(frozen=True)
+class IdentityConfig:
+    """Discord ↔ Jellyfin ↔ Seerr account directory.
+
+    Verified links come from the same chain as Raidtech RPC and JellyfinSecurity:
+    Discord ID → Authentik Discord source → Authentik uid → TwoFactorAuth SsoLinks → Jellyfin user.
+    The Discord ID typed in Seerr is used as an unverified fallback, for mentions only.
+    """
+    data_dir: Path
+    refresh_seconds: int
+    authentik_url: str | None
+    authentik_token: str | None
+    authentik_source: str
+    twofactor_dir: Path | None
+    oidc_provider_id: str
+    seerr_url: str | None
+    seerr_api_key: str | None
+    sync_seerr: bool
+    link_url: str | None
+
+    @property
+    def verified_enabled(self) -> bool:
+        return bool(self.authentik_url and self.authentik_token and self.twofactor_dir)
+
+    @property
+    def seerr_enabled(self) -> bool:
+        return bool(self.seerr_url and self.seerr_api_key)
+
+    @classmethod
+    def from_env(cls):
+        twofactor = optional("TWOFACTOR_USERS_DIR")
+        config = cls(
+            data_dir=Path(os.getenv("IDENTITY_DATA_DIR", "/app/data/identity")),
+            refresh_seconds=positive_int("IDENTITY_REFRESH_SECONDS", 600),
+            authentik_url=(optional("AUTHENTIK_URL") or "").rstrip("/") or None,
+            authentik_token=optional("AUTHENTIK_TOKEN"),
+            authentik_source=os.getenv("AUTHENTIK_DISCORD_SOURCE", "discord"),
+            twofactor_dir=Path(twofactor) if twofactor else None,
+            oidc_provider_id=os.getenv("JELLYFIN_OIDC_PROVIDER_ID", "connect-with-discord"),
+            seerr_url=(optional("SEERR_URL") or "").rstrip("/") or None,
+            seerr_api_key=optional("SEERR_API_KEY"),
+            sync_seerr=flag("IDENTITY_SYNC_SEERR", True),
+            link_url=optional("DISCORD_LINK_URL"),
+        )
+        return config if (config.verified_enabled or config.seerr_enabled) else None
+
+
+@dataclass(frozen=True)
+class MediaReleasesConfig:
+    channel_id: int
+    api_url: str
+    api_token: str
+    poll_seconds: int
+    lookback_days: int
+    db_path: Path
+
+    @classmethod
+    def from_env(cls):
+        channel_id = optional_int("MEDIA_RELEASES_CHANNEL_ID")
+        api_url = optional("CALENDAR_API_URL")
+        api_token = optional("CALENDAR_API_TOKEN")
+        if not (channel_id and api_url and api_token):
+            return None
+        return cls(
+            channel_id=channel_id,
+            api_url=api_url,
+            api_token=api_token,
+            poll_seconds=positive_int("MEDIA_RELEASES_POLL_SECONDS", 300),
+            lookback_days=positive_int("MEDIA_RELEASES_LOOKBACK_DAYS", 2),
+            db_path=Path(os.getenv(
+                "MEDIA_RELEASES_DB_PATH", "/app/data/media_releases/releases.db")),
+        )
+
+
 @dataclass(frozen=True)
 class Settings:
     discord_token: str
     timezone: str
     kuma: KumaConfig
     roadmap: RoadmapConfig
+    guild_id: int | None = None
+    identity: IdentityConfig | None = None
+    media_releases: MediaReleasesConfig | None = None
 
     @classmethod
     def from_env(cls):
@@ -69,6 +163,9 @@ class Settings:
         return cls(
             discord_token=required("DISCORD_BOT_TOKEN"),
             timezone=os.getenv("TZ", "Europe/Paris"),
+            guild_id=optional_int("DISCORD_GUILD_ID"),
+            identity=IdentityConfig.from_env(),
+            media_releases=MediaReleasesConfig.from_env(),
 
             kuma=KumaConfig(
                 channel_id=positive_int(
