@@ -52,6 +52,12 @@ def test_movie_lines():
     assert movie_line(False, details, date(2026, 12, 21)) == ("⬇️ **Film** : à télécharger", "todo")
     assert movie_line(True, details, TODAY) == ("✅ **Film** : sur Jellyfin", "done")
 
+    # No digital date on TMDB: recent cinema release waits, an old one is to download.
+    recent = {"releaseDate": "2026-11-01"}
+    assert movie_line(False, recent, TODAY)[1] == "waiting"
+    old = {"releaseDate": "2018-09-12"}
+    assert movie_line(False, old, TODAY) == ("⬇️ **Film** : à télécharger", "todo")
+
 
 def test_embed_and_ping():
     media = {"kind": "series", "title": "Arcane", "year": "2021", "poster": "https://img.test/p.jpg",

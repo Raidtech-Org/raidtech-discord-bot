@@ -6,11 +6,12 @@ to fetch, season by season, and it is edited as episodes land in Jellyfin.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from modules.jellyfin_library.logic import ranges, season_label, title_of
 
 COLOR = {"todo": 0xE5A65A, "waiting": 0x5E9BE8, "done": 0x4CBB7F}
+CINEMA_ONLY_DAYS = 90  # a movie in theaters for longer than this is treated as out digitally
 
 
 @dataclass
@@ -101,7 +102,8 @@ def movie_line(available: bool, details: dict, today: date) -> tuple[str, str]:
         return f"📅 **Film** : sortie numérique le {long_date(digital)}", "waiting"
     if not digital and cinema and cinema > today_iso:
         return f"📅 **Film** : au cinéma le {long_date(cinema)}", "waiting"
-    if not digital and cinema:
+    # TMDB often has no digital date at all: past this delay, assume it is out digitally.
+    if not digital and cinema and cinema > (today - timedelta(days=CINEMA_ONLY_DAYS)).isoformat():
         return f"🎬 **Film** : au cinéma depuis le {long_date(cinema)}, pas encore en numérique", "waiting"
     return "⬇️ **Film** : à télécharger", "todo"
 
