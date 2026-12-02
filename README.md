@@ -80,6 +80,10 @@ Turns each Seerr request into a to-do list (requests are auto-approved and downl
 - Season by season: `✅ sur Jellyfin`, `⬇️ à télécharger (9 épisodes)`, `⬇️ manque E04, E07 → E09 (5/9 sur Jellyfin)`, `📅 E04 le 12/12`, `📅 pas encore sortie`. Movies show their digital release date.
 - Edited as episodes land in Jellyfin, until everything is there (green).
 
+### 📋 `/a-telecharger`
+
+One private overview of everything left to add: open Seerr requests (what is missing, linked to their message) and calendar releases of the last days that are out but not in Jellyfin. Loaded with Seerr requests or Media releases. Reserved by default to members with *Manage Server* (change it in Server Settings → Integrations).
+
 ### 🧩 Modular by design
 
 - One `commands.Bot` instance and one Discord gateway connection.
@@ -127,7 +131,11 @@ Raidtech Discord Bot
 │   │   ├── logic.py
 │   │   └── sources.py         Jellyfin / Seerr API clients (shared)
 │   │
-│   └── seerr_requests/        Seerr requests as a to-do list
+│   ├── seerr_requests/        Seerr requests as a to-do list
+│   │   ├── __init__.py
+│   │   └── logic.py
+│   │
+│   └── todo/                  /a-telecharger overview
 │       ├── __init__.py
 │       └── logic.py
 │

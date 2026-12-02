@@ -6,7 +6,7 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
-from .logic import Record, build_embed, link_buttons, ping_content, plan, role_ping_content
+from .logic import Record, build_embed, link_buttons, ping_content, plan, role_ping_content, status_of
 
 log = logging.getLogger("raidtech.media_releases")
 
@@ -166,6 +166,24 @@ class MediaReleasesCog(commands.Cog):
             self.db.execute("INSERT OR IGNORE INTO metadata VALUES ('initialized', '1')")
             self.db.commit()
             log.info("Première synchronisation : sorties passées enregistrées sans annonce.")
+
+    # ------------------------------------------------------------ API for /a-telecharger
+
+    async def outstanding(self):
+        """Releases that are out but not in Jellyfin yet (pending or missing), oldest first."""
+        payload = await self.fetch()
+        records = self.records()
+        found = []
+        for event in payload["events"]:
+            status = status_of(event)
+            if event["date"] > payload["today"] or status not in ("pending", "missing"):
+                continue
+            record = records.get(event["id"])
+            found.append({"title": event.get("title") or "Sortie", "short": event.get("short") or "",
+                          "date": event["date"], "status": status,
+                          "message_id": record.message_id if record else None,
+                          "channel_id": self.settings.channel_id})
+        return sorted(found, key=lambda e: (e["date"], e["title"]))
 
     @tasks.loop(seconds=300)
     async def poll_loop(self):

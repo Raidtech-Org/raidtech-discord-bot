@@ -158,6 +158,7 @@ class SeerrRequestsCog(commands.Cog):
         allowed = discord.AllowedMentions(users=False, roles=[discord.Object(role_id)] if role_id else False,
                                           everyone=False)
         message = await channel.send(content=content, embed=embed, view=view, allowed_mentions=allowed)
+        request = {**request, "title": media["title"]}
         self.db.execute("INSERT OR REPLACE INTO requests VALUES (?, ?, ?, ?, ?, ?)", (
             request["id"], message.id, now.isoformat(), json.dumps(request),
             json.dumps([lines, state]), int(state == "done")))
@@ -165,6 +166,9 @@ class SeerrRequestsCog(commands.Cog):
 
     async def refresh(self, request_id, message_id, request, signature):
         media, lines, state = await self.build(request)
+        if request.get("title") != media["title"]:  # older rows: remember the title for /a-telecharger
+            self.db.execute("UPDATE requests SET request=? WHERE request_id=?",
+                            (json.dumps({**request, "title": media["title"]}), request_id))
         new_signature = json.dumps([lines, state])
         if new_signature == signature:
             return
@@ -179,6 +183,28 @@ class SeerrRequestsCog(commands.Cog):
         self.db.execute("UPDATE requests SET signature=?, done=? WHERE request_id=?",
                         (new_signature, int(state == "done"), request_id))
         log.info("Demande mise à jour : %s → %s", media["title"], state)
+
+    # ------------------------------------------------------------ API for /a-telecharger
+
+    def open_requests(self, now=None):
+        """Followed requests that still have something to download, as last checked."""
+        now = now or datetime.now(timezone.utc)
+        oldest = (now - timedelta(days=self.settings.track_days)).isoformat()
+        found = []
+        for message_id, request, signature in self.db.execute("""
+            SELECT message_id, request, signature FROM requests
+            WHERE done=0 AND message_id IS NOT NULL AND posted_at >= ? ORDER BY posted_at
+        """, (oldest,)):
+            if not signature:
+                continue
+            lines, state = json.loads(signature)
+            if state != "todo":
+                continue
+            request = json.loads(request)
+            found.append({"title": request.get("title") or "Demande", "message_id": message_id,
+                          "channel_id": self.settings.channel_id,
+                          "lines": [line for line in lines if "⬇️" in line]})
+        return found
 
     # ------------------------------------------------------------ loop
 
