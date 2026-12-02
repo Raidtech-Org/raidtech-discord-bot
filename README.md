@@ -66,7 +66,7 @@ Announces what comes out, and tells the people who care.
 
 Announces what arrives in Jellyfin, without flooding the channel.
 
-- One message per movie, and one per series batch: episodes are grouped until nothing new arrived for a few minutes, and late episodes edit the message instead of posting again.
+- One message per movie, and one per series batch: episodes are grouped until nothing new arrived for a couple of minutes. Later episodes edit the message while it is still near the bottom of the channel, and get a new message once it has scrolled up.
 - Says what came in: `S02E05 · Title`, `Saison 2 · E01 → E04`, `📦 Saison 2 complète`, `📦 Saisons 1 à 3 complètes`, with a badge (*Nouvelle série*, *Nouvelle saison*, *Saison complète*, *Nouveaux épisodes*).
 - Movie / series / anime styles, poster and backdrop, genres, runtime, rating, quality (4K, HDR), audio and subtitle languages.
 - Pings the people concerned once: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series.
@@ -260,9 +260,10 @@ These modules only load when configured, so the bot keeps working without them.
 | `JELLYFIN_PUBLIC_URL` | Jellyfin URL used for links (default: `JELLYFIN_URL`) |
 | `SEERR_PUBLIC_URL` | Seerr URL used for links (default: `SEERR_URL`) |
 | `JELLYFIN_ANIME_LIBRARIES` | Library names (comma separated, matched inside the name) shown as anime (default: `anime`) |
-| `JELLYFIN_LIBRARY_POLL_SECONDS` | Polling interval (default: `120`) |
-| `JELLYFIN_LIBRARY_QUIET_MINUTES` | Wait after the last new episode of a series before announcing (default: `15`) |
-| `JELLYFIN_LIBRARY_MERGE_HOURS` | Later episodes edit the announcement within this window (default: `6`) |
+| `JELLYFIN_LIBRARY_POLL_SECONDS` | Polling interval (default: `60`) |
+| `JELLYFIN_LIBRARY_QUIET_MINUTES` | Wait after the last new episode of a series before announcing (default: `2`) |
+| `JELLYFIN_LIBRARY_MERGE_HOURS` | Later episodes edit the announcement within this window (default: `6`)… |
+| `JELLYFIN_LIBRARY_MERGE_RECENT` | …while it is among the last N messages of the channel; otherwise they get a new message (default: `3`) |
 | `WATCHING_DAYS` | A user who played an episode within this many days watches the series (default: `60`) |
 
 **📥 Seerr requests**: one message per Seerr request listing what to download, edited as it lands in Jellyfin. Needs `SEERR_URL`, `SEERR_API_KEY`, `JELLYFIN_URL` and `JELLYFIN_API_KEY`. The first run records existing requests silently.

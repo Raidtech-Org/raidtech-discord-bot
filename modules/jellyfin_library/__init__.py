@@ -177,6 +177,17 @@ class JellyfinLibraryCog(commands.Cog):
             raise RuntimeError("JELLYFIN_LIBRARY_CHANNEL_ID doit désigner un salon textuel.")
         return channel
 
+    async def is_recent(self, channel, message_id):
+        """Still among the last messages of the channel? Editing a message buried higher up would go
+        unnoticed, so later episodes then get a message of their own."""
+        try:
+            async for message in channel.history(limit=self.settings.merge_recent):
+                if message.id == message_id:
+                    return True
+        except discord.HTTPException as exc:
+            log.warning("Historique du salon illisible (%s) : nouveau message", exc)
+        return False
+
     def render(self, built):
         identity = getattr(self.bot, "identity", None)
         audience = built["audience"]
@@ -194,7 +205,9 @@ class JellyfinLibraryCog(commands.Cog):
         added = [tuple(e) for row in rows for e in json.loads(row[0])]
         kind, target = group.split(":", 1)
         post = self.db.execute("SELECT message_id, posted_at, data FROM posts WHERE grp=?", (group,)).fetchone()
-        merge = post is not None and post[0] is not None and should_merge(post[1], now, self.settings.merge_hours)
+        channel = await self.channel()
+        merge = (post is not None and post[0] is not None and should_merge(post[1], now, self.settings.merge_hours)
+                 and await self.is_recent(channel, post[0]))
         previous = json.loads(post[2]) if merge else {}
 
         if kind == "movie":
@@ -203,7 +216,6 @@ class JellyfinLibraryCog(commands.Cog):
             episodes = {tuple(e) for e in previous.get("episodes", [])} | set(added)
             built = await self.build_series(target, episodes, previous.get("new_series"))
 
-        channel = await self.channel()
         embed, view, mentions = self.render(built)
         data = json.dumps({"episodes": sorted(set(added) | {tuple(e) for e in previous.get("episodes", [])}),
                            "new_series": built.get("new_series", False)})

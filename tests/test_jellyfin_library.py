@@ -197,11 +197,15 @@ class FakeChannel(discord.abc.Messageable):
     def get_partial_message(self, message_id):
         return self.messages[message_id]
 
+    async def history(self, limit=100):
+        for message in list(reversed(self.sent))[:limit]:
+            yield message
+
 
 def make_cog(tmp_path):
     channel = FakeChannel()
     settings = SimpleNamespace(
-        db_path=Path(tmp_path) / "l.db", channel_id=1, quiet_minutes=15, merge_hours=6,
+        db_path=Path(tmp_path) / "l.db", channel_id=1, quiet_minutes=15, merge_hours=6, merge_recent=3,
         jellyfin_public_url="https://jf.test", seerr_public_url=None, anime_libraries=("anime",))
     bot = SimpleNamespace(settings=SimpleNamespace(timezone="Europe/Paris", jellyfin_library=settings),
                           identity=FakeIdentity(), get_channel=lambda _id: channel)
@@ -242,6 +246,36 @@ def test_cog_groups_episodes_and_merges_late_ones(tmp_path):
         await cog.process(NOW + timedelta(minutes=70))
         await cog.process(NOW + timedelta(minutes=100))
         assert len(channel.sent) == 1 and len(message.edits) == 1
+        cog.db.close()
+
+    asyncio.run(scenario())
+
+
+def test_late_episodes_get_a_new_message_once_the_first_one_scrolled_up(tmp_path):
+    async def scenario():
+        cog, channel = make_cog(tmp_path)
+        jf = cog.jellyfin
+        await cog.process(NOW)
+        jf.changed = [episode("e2", 1, 2)]
+        await cog.process(NOW + timedelta(minutes=1))
+        await cog.process(NOW + timedelta(minutes=20))
+        first = channel.sent[0]
+        for _ in range(3):  # other announcements push it up the channel
+            await channel.send(content="autre")
+
+        jf.changed.append(episode("e3", 1, 3))
+        await cog.process(NOW + timedelta(minutes=30))
+        await cog.process(NOW + timedelta(minutes=50))
+        assert first.edits == []
+        latest = channel.sent[-1]
+        assert latest.kwargs["content"] == "🔔 **Show** · S01E03 est dispo sur Jellyfin ! <@111>"
+        assert "S01E02" not in latest.kwargs["embed"].description  # only what is new
+
+        # The new message is the one later episodes now edit.
+        jf.changed.append(episode("e4", 1, 4))
+        await cog.process(NOW + timedelta(minutes=60))
+        await cog.process(NOW + timedelta(minutes=80))
+        assert len(latest.edits) == 1 and "S01E04" in latest.edits[0]["embed"].description
         cog.db.close()
 
     asyncio.run(scenario())

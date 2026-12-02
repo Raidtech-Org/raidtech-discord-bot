@@ -154,6 +154,7 @@ class JellyfinLibraryConfig:
     poll_seconds: int
     quiet_minutes: int
     merge_hours: int
+    merge_recent: int
     watching_days: int
     db_path: Path
 
@@ -176,9 +177,10 @@ class JellyfinLibraryConfig:
             anime_libraries=tuple(
                 name.strip().lower()
                 for name in os.getenv("JELLYFIN_ANIME_LIBRARIES", "anime").split(",") if name.strip()),
-            poll_seconds=positive_int("JELLYFIN_LIBRARY_POLL_SECONDS", 120),
-            quiet_minutes=positive_int("JELLYFIN_LIBRARY_QUIET_MINUTES", 15),
+            poll_seconds=positive_int("JELLYFIN_LIBRARY_POLL_SECONDS", 60),
+            quiet_minutes=positive_int("JELLYFIN_LIBRARY_QUIET_MINUTES", 2),
             merge_hours=positive_int("JELLYFIN_LIBRARY_MERGE_HOURS", 6),
+            merge_recent=positive_int("JELLYFIN_LIBRARY_MERGE_RECENT", 3),
             watching_days=positive_int("WATCHING_DAYS", 60),
             db_path=Path(os.getenv(
                 "JELLYFIN_LIBRARY_DB_PATH", "/app/data/jellyfin_library/library.db")),
