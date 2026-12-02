@@ -76,6 +76,25 @@ class Jellyfin:
                 found[(int(season), number)] = {"id": norm_guid(item.get("Id")), "name": item.get("Name") or ""}
         return found
 
+    async def find(self, kind: str, tmdb_id, names, hint_id: str | None = None):
+        """Jellyfin Movie / Series with this TMDB id, or None.
+
+        Seerr's jellyfinMediaId is tried first; it lags behind Seerr's library scan, so a search by
+        name (checked against the TMDB id) covers what arrived since.
+        """
+        item_type = "Movie" if kind == "movie" else "Series"
+        if hint_id:
+            item = await self.item(norm_guid(hint_id), fields="ProviderIds")
+            if item and item.get("Type") == item_type:
+                return item
+        for name in dict.fromkeys(n for n in names if n):
+            payload = await self.get("Items", {"Recursive": "true", "IncludeItemTypes": item_type,
+                                               "SearchTerm": name, "Fields": "ProviderIds", "Limit": 20})
+            for item in payload.get("Items") or []:
+                if str((item.get("ProviderIds") or {}).get("Tmdb") or "") == str(tmdb_id):
+                    return item
+        return None
+
     async def library_name(self, item_id: str) -> str:
         try:
             ancestors = await self.get(f"Items/{item_id}/Ancestors")
@@ -119,20 +138,29 @@ class Seerr:
             log.warning("Seerr : détails indisponibles pour %s/%s (%s)", media_type, tmdb_id, exc)
             return None
 
+    async def season_episodes(self, tmdb_id, season) -> dict[int, str | None] | None:
+        """{episode number: air date or None}, from TMDB through Seerr (None when unavailable)."""
+        try:
+            payload = await self.get(f"tv/{tmdb_id}/season/{season}")
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            log.warning("Seerr : saison %s de %s indisponible (%s)", season, tmdb_id, exc)
+            return None
+        return {int(e["episodeNumber"]): (e.get("airDate") or None)
+                for e in payload.get("episodes") or [] if e.get("episodeNumber") is not None}
+
     async def aired(self, tmdb_id, seasons, today: date) -> dict[int, set[int]]:
         """{season: episode numbers already aired}, from TMDB through Seerr."""
         result = {}
         for season in seasons:
-            try:
-                payload = await self.get(f"tv/{tmdb_id}/season/{season}")
-            except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-                log.warning("Seerr : saison %s de %s indisponible (%s)", season, tmdb_id, exc)
-                continue
-            result[season] = {
-                int(e["episodeNumber"]) for e in payload.get("episodes") or []
-                if e.get("episodeNumber") is not None and e.get("airDate") and e["airDate"][:10] <= today.isoformat()
-            }
+            episodes = await self.season_episodes(tmdb_id, season)
+            if episodes is not None:
+                result[season] = {n for n, day in episodes.items() if day and day[:10] <= today.isoformat()}
         return result
+
+    async def requests(self, take: int = 50):
+        payload = await self.get("request", {"take": take, "skip": 0, "filter": "all",
+                                             "sort": "added", "sortDirection": "desc"})
+        return payload.get("results") or []
 
     async def users(self):
         users, skip = [], 0

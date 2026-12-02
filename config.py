@@ -186,6 +186,47 @@ class JellyfinLibraryConfig:
 
 
 @dataclass(frozen=True)
+class SeerrRequestsConfig:
+    """One message per Seerr request, with what to download, edited as it lands in Jellyfin."""
+    channel_id: int
+    seerr_url: str
+    seerr_api_key: str
+    seerr_public_url: str
+    jellyfin_url: str
+    jellyfin_api_key: str
+    jellyfin_public_url: str
+    role_id: int | None
+    poll_seconds: int
+    refresh_minutes: int
+    track_days: int
+    db_path: Path
+
+    @classmethod
+    def from_env(cls):
+        channel_id = optional_int("SEERR_REQUESTS_CHANNEL_ID")
+        seerr_url = (optional("SEERR_URL") or "").rstrip("/")
+        seerr_key = optional("SEERR_API_KEY")
+        jellyfin_url = (optional("JELLYFIN_URL") or "").rstrip("/")
+        jellyfin_key = optional("JELLYFIN_API_KEY")
+        if not (channel_id and seerr_url and seerr_key and jellyfin_url and jellyfin_key):
+            return None
+        return cls(
+            channel_id=channel_id,
+            seerr_url=seerr_url,
+            seerr_api_key=seerr_key,
+            seerr_public_url=(optional("SEERR_PUBLIC_URL") or seerr_url).rstrip("/"),
+            jellyfin_url=jellyfin_url,
+            jellyfin_api_key=jellyfin_key,
+            jellyfin_public_url=(optional("JELLYFIN_PUBLIC_URL") or jellyfin_url).rstrip("/"),
+            role_id=optional_int("SEERR_REQUESTS_ROLE_ID") or optional_int("MEDIA_RELEASES_ROLE_ID"),
+            poll_seconds=positive_int("SEERR_REQUESTS_POLL_SECONDS", 120),
+            refresh_minutes=positive_int("SEERR_REQUESTS_REFRESH_MINUTES", 10),
+            track_days=positive_int("SEERR_REQUESTS_TRACK_DAYS", 60),
+            db_path=Path(os.getenv("SEERR_REQUESTS_DB_PATH", "/app/data/seerr_requests/requests.db")),
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     discord_token: str
     timezone: str
@@ -195,6 +236,7 @@ class Settings:
     identity: IdentityConfig | None = None
     media_releases: MediaReleasesConfig | None = None
     jellyfin_library: JellyfinLibraryConfig | None = None
+    seerr_requests: SeerrRequestsConfig | None = None
 
     @classmethod
     def from_env(cls):
@@ -215,6 +257,7 @@ class Settings:
             identity=IdentityConfig.from_env(),
             media_releases=MediaReleasesConfig.from_env(),
             jellyfin_library=JellyfinLibraryConfig.from_env(),
+            seerr_requests=SeerrRequestsConfig.from_env(),
 
             kuma=KumaConfig(
                 channel_id=positive_int(

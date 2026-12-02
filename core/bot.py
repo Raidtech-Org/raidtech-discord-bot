@@ -41,6 +41,8 @@ class RaidtechBot(commands.Bot):
             extensions.append("modules.media_releases")
         if self.settings.jellyfin_library is not None:
             extensions.append("modules.jellyfin_library")
+        if self.settings.seerr_requests is not None:
+            extensions.append("modules.seerr_requests")
 
         for extension in extensions:
             try:

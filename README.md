@@ -72,6 +72,14 @@ Announces what arrives in Jellyfin, without flooding the channel.
 - Pings the people concerned once: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series.
 - A replaced file (better version) is not announced again. The first run records the existing library silently.
 
+### 📥 Seerr requests (optional)
+
+Turns each Seerr request into a to-do list (requests are auto-approved and downloaded by hand).
+
+- One message per request, with the poster, who asked, and a ping for an admin role.
+- Season by season: `✅ sur Jellyfin`, `⬇️ à télécharger (9 épisodes)`, `⬇️ manque E04, E07 → E09 (5/9 sur Jellyfin)`, `📅 E04 le 12/12`, `📅 pas encore sortie`. Movies show their digital release date.
+- Edited as episodes land in Jellyfin, until everything is there (green).
+
 ### 🧩 Modular by design
 
 - One `commands.Bot` instance and one Discord gateway connection.
@@ -114,10 +122,14 @@ Raidtech Discord Bot
 │   │   ├── __init__.py
 │   │   └── logic.py
 │   │
-│   └── jellyfin_library/      What arrives in Jellyfin, grouped per series
+│   ├── jellyfin_library/      What arrives in Jellyfin, grouped per series
+│   │   ├── __init__.py
+│   │   ├── logic.py
+│   │   └── sources.py         Jellyfin / Seerr API clients (shared)
+│   │
+│   └── seerr_requests/        Seerr requests as a to-do list
 │       ├── __init__.py
-│       ├── logic.py
-│       └── sources.py
+│       └── logic.py
 │
 ├── tests/                     pytest suite for the optional modules
 ├── data/                      Runtime data (not versioned)
@@ -253,6 +265,16 @@ These modules only load when configured, so the bot keeps working without them.
 | `JELLYFIN_LIBRARY_MERGE_HOURS` | Later episodes edit the announcement within this window (default: `6`) |
 | `WATCHING_DAYS` | A user who played an episode within this many days watches the series (default: `60`) |
 
+**📥 Seerr requests**: one message per Seerr request listing what to download, edited as it lands in Jellyfin. Needs `SEERR_URL`, `SEERR_API_KEY`, `JELLYFIN_URL` and `JELLYFIN_API_KEY`. The first run records existing requests silently.
+
+| Variable | Description |
+|---|---|
+| `SEERR_REQUESTS_CHANNEL_ID` | Channel receiving the requests |
+| `SEERR_REQUESTS_ROLE_ID` | Role pinged for each new request (default: `MEDIA_RELEASES_ROLE_ID`) |
+| `SEERR_REQUESTS_POLL_SECONDS` | Polling interval for new requests (default: `120`) |
+| `SEERR_REQUESTS_REFRESH_MINUTES` | How often open requests are re-checked (default: `10`) |
+| `SEERR_REQUESTS_TRACK_DAYS` | Requests older than this are no longer updated (default: `60`) |
+
 `DISCORD_GUILD_ID` (optional) registers slash commands on that server instantly. Without it they are registered globally, which can take up to an hour.
 
 #### Setting up the Authentik token
@@ -283,6 +305,7 @@ The Compose file mounts module data outside the container:
 | `./data/identity` | `/app/data/identity` | People who turned mentions off (`/notifs off`) |
 | `./data/media_releases` | `/app/data/media_releases` | Posted announcement messages and their status |
 | `./data/jellyfin_library` | `/app/data/jellyfin_library` | Known Jellyfin items, pending batches and posted messages |
+| `./data/seerr_requests` | `/app/data/seerr_requests` | Posted request messages and their last state |
 | TwoFactorAuth `users` folder | `/twofactor` (read-only) | JellyfinSecurity links, read by the Identity module |
 
 Keep the `data/` directory when updating or recreating the container. It contains state that prevents duplicate messages and allows the dashboard to reuse its existing Discord message.
