@@ -1,5 +1,4 @@
 import asyncio
-import json
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,22 +29,43 @@ def test_embed_lists_requests_and_releases_with_links():
     assert "Rien à télécharger ✅" in empty["description"] and empty["color"] == 0x4CBB7F
 
 
-def test_open_requests_keeps_only_what_is_to_download(tmp_path):
-    bot = SimpleNamespace(settings=SimpleNamespace(seerr_requests=SimpleNamespace(
-        db_path=Path(tmp_path) / "s.db", channel_id=2, track_days=60)))
-    cog = SeerrRequestsCog(bot)
-    cog.db = requests_db(bot.settings.seerr_requests.db_path)
-    rows = [
-        (1, 10, {"title": "Arcane"}, [["**Saison 1** : ✅ sur Jellyfin", "**Saison 2** : ⬇️ manque E04"], "todo"], 0),
-        (2, 11, {"title": "Film"}, [["📅 **Film** : sortie numérique le 20/12/2026"], "waiting"], 0),
-        (3, 12, {"title": "Fini"}, [["✅ **Film** : sur Jellyfin"], "done"], 1),
-    ]
-    for request_id, message_id, request, signature, done in rows:
-        cog.db.execute("INSERT INTO requests VALUES (?, ?, ?, ?, ?, ?)", (
-            request_id, message_id, NOW.isoformat(), json.dumps(request), json.dumps(signature), done))
-    assert cog.open_requests(NOW) == [{"title": "Arcane", "message_id": 10, "channel_id": 2,
-                                       "lines": ["**Saison 2** : ⬇️ manque E04"]}]
-    cog.db.close()
+def raw_request(request_id, tmdb, seasons=(), media_type="tv"):
+    return {"id": request_id, "type": media_type, "media": {"mediaType": media_type, "tmdbId": tmdb},
+            "seasons": [{"seasonNumber": s} for s in seasons], "requestedBy": {"id": 1, "displayName": "Raid"}}
+
+
+def test_outstanding_requests_include_old_ones_and_merge_duplicates(tmp_path):
+    async def scenario():
+        bot = SimpleNamespace(settings=SimpleNamespace(seerr_requests=SimpleNamespace(
+            db_path=Path(tmp_path) / "s.db", channel_id=2, track_days=60)))
+        cog = SeerrRequestsCog(bot)
+        cog.db = requests_db(bot.settings.seerr_requests.db_path)
+        cog.db.execute("INSERT INTO requests VALUES (1, 10, ?, '', '', 0)", (NOW.isoformat(),))
+        asked = {}
+
+        class Seerr:
+            async def requests(self, take, status):
+                asked["status"] = status
+                return [raw_request(1, 7, [2]), raw_request(5, 7, [3]),  # same series, two requests
+                        raw_request(2, 8, media_type="movie"), raw_request(3, 9, media_type="movie")]
+
+        async def build(request):
+            if request["tmdb"] == 7:
+                return ({"title": "Arcane", "seerr_url": "https://seerr.test/tv/7"},
+                        [f"**Saison {s}** : ⬇️ à télécharger (9 épisodes)" for s in request["seasons"]], "todo")
+            if request["tmdb"] == 8:
+                return {"title": "Film"}, ["📅 **Film** : sortie numérique le 20/12/2026"], "waiting"
+            raise RuntimeError("Seerr en panne")
+
+        cog.seerr, cog.build = Seerr(), build
+        assert await cog.outstanding() == [{
+            "title": "Arcane", "message_id": 10, "channel_id": 2, "url": "https://seerr.test/tv/7",
+            "lines": ["**Saison 2** : ⬇️ à télécharger (9 épisodes)",
+                      "**Saison 3** : ⬇️ à télécharger (9 épisodes)"]}]
+        assert asked["status"] == "processing"
+        cog.db.close()
+
+    asyncio.run(scenario())
 
 
 def test_outstanding_releases(tmp_path):

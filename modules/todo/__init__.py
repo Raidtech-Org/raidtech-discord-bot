@@ -19,7 +19,10 @@ class TodoCog(commands.Cog):
         requests = releases = None
         seerr = self.bot.get_cog("SeerrRequestsCog")
         if seerr is not None and seerr.db is not None:
-            requests = seerr.open_requests()
+            try:
+                requests = await seerr.outstanding()
+            except Exception:
+                log.exception("Seerr illisible pour /a-telecharger")
         calendar = self.bot.get_cog("MediaReleasesCog")
         if calendar is not None and calendar.db is not None:
             try:
@@ -35,6 +38,8 @@ class TodoCog(commands.Cog):
         await interaction.response.defer(ephemeral=True, thinking=True)
         requests, releases = await self.gather()
         embed = build_embed(requests, releases, interaction.guild_id)
+        if requests is None and self.bot.get_cog("SeerrRequestsCog") is not None:
+            embed["description"] += "\n\n*Seerr n'a pas répondu : demandes non listées.*"
         if releases is None and self.bot.get_cog("MediaReleasesCog") is not None:
             embed["description"] += "\n\n*Le calendrier n'a pas répondu : sorties non listées.*"
         await interaction.followup.send(embed=discord.Embed.from_dict(embed), ephemeral=True)

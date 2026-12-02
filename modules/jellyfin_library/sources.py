@@ -157,8 +157,9 @@ class Seerr:
                 result[season] = {n for n, day in episodes.items() if day and day[:10] <= today.isoformat()}
         return result
 
-    async def requests(self, take: int = 50):
-        payload = await self.get("request", {"take": take, "skip": 0, "filter": "all",
+    async def requests(self, take: int = 50, status: str = "all"):
+        """Latest requests. status "processing": approved but not (fully) available yet."""
+        payload = await self.get("request", {"take": take, "skip": 0, "filter": status,
                                              "sort": "added", "sortDirection": "desc"})
         return payload.get("results") or []
 

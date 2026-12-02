@@ -23,7 +23,8 @@ def build_embed(requests: list[dict] | None, releases: list[dict] | None, guild_
     if requests is not None:
         lines = ["**📥 Demandes Seerr**"]
         for item in requests:
-            lines.append(f"• **{linked(item['title'], message_link(guild_id, item))}**")
+            url = message_link(guild_id, item) or item.get("url")
+            lines.append(f"• **{linked(item['title'], url)}**")
             lines.extend(f"  {line}" for line in item["lines"])
         if not requests:
             lines.append("Rien à télécharger ✅")

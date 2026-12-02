@@ -186,25 +186,43 @@ class SeerrRequestsCog(commands.Cog):
 
     # ------------------------------------------------------------ API for /a-telecharger
 
-    def open_requests(self, now=None):
-        """Followed requests that still have something to download, as last checked."""
-        now = now or datetime.now(timezone.utc)
-        oldest = (now - timedelta(days=self.settings.track_days)).isoformat()
-        found = []
-        for message_id, request, signature in self.db.execute("""
-            SELECT message_id, request, signature FROM requests
-            WHERE done=0 AND message_id IS NOT NULL AND posted_at >= ? ORDER BY posted_at
-        """, (oldest,)):
-            if not signature:
+    async def outstanding(self, limit: int = 60):
+        """Every Seerr request not fully available yet, checked live against Jellyfin.
+
+        Includes requests made before this module was installed. Several requests for the same
+        media are merged (seasons added together).
+        """
+        merged: dict[tuple, dict] = {}
+        for raw in await self.seerr.requests(limit, status="processing"):
+            if raw.get("id") is None:
                 continue
-            lines, state = json.loads(signature)
+            request = compact(raw)
+            if request["type"] not in ("movie", "tv") or not request["tmdb"]:
+                continue
+            key = (request["type"], request["tmdb"])
+            if key in merged:
+                merged[key]["seasons"] = sorted(set(merged[key]["seasons"]) | set(request["seasons"]))
+            else:
+                merged[key] = request
+        messages = {row[0]: row[1] for row in self.db.execute(
+            "SELECT request_id, message_id FROM requests WHERE message_id IS NOT NULL")}
+        semaphore = asyncio.Semaphore(4)
+
+        async def check(request):
+            async with semaphore:
+                try:
+                    media, lines, state = await self.build(request)
+                except (RuntimeError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                    log.warning("Demande %s non vérifiée : %s", request["id"], exc)
+                    return None
             if state != "todo":
-                continue
-            request = json.loads(request)
-            found.append({"title": request.get("title") or "Demande", "message_id": message_id,
-                          "channel_id": self.settings.channel_id,
-                          "lines": [line for line in lines if "⬇️" in line]})
-        return found
+                return None
+            return {"title": media["title"], "message_id": messages.get(request["id"]),
+                    "channel_id": self.settings.channel_id, "url": media.get("seerr_url"),
+                    "lines": [line for line in lines if "⬇️" in line]}
+
+        results = await asyncio.gather(*(check(r) for r in merged.values()))
+        return [r for r in results if r]
 
     # ------------------------------------------------------------ loop
 
