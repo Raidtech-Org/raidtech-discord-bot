@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from modules.identity.resolver import REASON_LABELS
+from modules.identity.resolver import mention_lines  # noqa: F401 (re-exported)
 
 STATUS_TEXT = {
     "available": "✅ Disponible sur Jellyfin",
@@ -43,7 +43,8 @@ class Action:
     kind: str  # "post" | "update" | "silent"
     event: dict
     status: str
-    ping: bool = False
+    ping: bool = False       # people concerned: it just became watchable
+    role_ping: bool = False  # admin role: out today but not in Jellyfin yet, or still missing
 
 
 def plan(events: list[dict], records: dict[str, Record], today: str, initialized: bool,
@@ -53,6 +54,7 @@ def plan(events: list[dict], records: dict[str, Record], today: str, initialized
     - Only released items (date ≤ today) are announced, one message each.
     - On the very first run, older releases are remembered silently (no backlog flood).
     - People are pinged once, when the item is actually watchable (available).
+    - The admin role is pinged when a release is out but not in Jellyfin, and again if it goes missing.
     """
     oldest = (date.fromisoformat(today) - timedelta(days=lookback_days)).isoformat()
     actions = []
@@ -65,24 +67,17 @@ def plan(events: list[dict], records: dict[str, Record], today: str, initialized
             if (not initialized and event["date"] < today) or event["date"] < oldest:
                 actions.append(Action("silent", event, status))
             else:
-                actions.append(Action("post", event, status, ping=status == "available"))
+                actions.append(Action("post", event, status, ping=status == "available",
+                                      role_ping=status in ("pending", "missing")))
         elif record.message_id is not None and record.status != status:
             actions.append(Action("update", event, status,
-                                  ping=status == "available" and not record.pinged))
+                                  ping=status == "available" and not record.pinged,
+                                  role_ping=status == "missing"))
     return actions
 
 
 def release_timestamp(day: str, tz: str) -> int:
     return int(datetime.combine(date.fromisoformat(day), time(12), ZoneInfo(tz)).timestamp())
-
-
-def mention_lines(mentions: list[tuple[str, list[str]]], unlinked: int) -> str:
-    lines = [f"<@{discord_id}> · {', '.join(REASON_LABELS.get(r, r) for r in reasons)}"
-             for discord_id, reasons in mentions]
-    if unlinked:
-        lines.append(f"+ {unlinked} personne{'s' if unlinked > 1 else ''} sans Discord lié")
-    text = "\n".join(lines)
-    return text if len(text) <= 1024 else text[:1000].rsplit("\n", 1)[0] + "\n…"
 
 
 def build_embed(event: dict, status: str, mentions, unlinked: int, tz: str) -> dict:
@@ -123,6 +118,14 @@ def link_buttons(event: dict, status: str, calendar_url: str | None) -> list[tup
     if calendar_url:
         buttons.append(("Calendrier", calendar_url, "📅"))
     return buttons
+
+
+def role_ping_content(event: dict, status: str, role_id: int) -> str:
+    label = f"**{event.get('title')}** · {event.get('short')}"
+    if status == "missing":
+        return f"⚠️ <@&{role_id}> {label} est toujours absent de Jellyfin."
+    day = date.fromisoformat(event["date"]).strftime("%d/%m")
+    return f"📥 <@&{role_id}> À ajouter : {label} (sortie le {day}), pas encore sur Jellyfin."
 
 
 def ping_content(event: dict, mentions, announce: bool) -> str | None:

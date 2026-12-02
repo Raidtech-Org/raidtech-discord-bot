@@ -6,7 +6,7 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
-from .logic import Record, build_embed, link_buttons, ping_content, plan
+from .logic import Record, build_embed, link_buttons, ping_content, plan, role_ping_content
 
 log = logging.getLogger("raidtech.media_releases")
 
@@ -47,6 +47,11 @@ class MediaReleasesCog(commands.Cog):
         if self.db is not None:
             self.db.close()
             self.db = None
+
+    @property
+    def ping_users(self):
+        """When Jellyfin Library is on, it pings people on arrival: this module only pings the role."""
+        return getattr(self.bot.settings, "jellyfin_library", None) is None
 
     # ------------------------------------------------------------ state
 
@@ -108,12 +113,16 @@ class MediaReleasesCog(commands.Cog):
             return
         channel = await self.channel()
         embed, view, mentions = self.render(event, status, calendar_url)
-        allowed = discord.AllowedMentions(users=True, roles=False, everyone=False)
+        role_id = getattr(self.settings, "role_id", None)
+        role_text = role_ping_content(event, status, role_id) if action.role_ping and role_id else None
+        user_ping = action.ping and self.ping_users
+        allowed = discord.AllowedMentions(
+            users=True, roles=[discord.Object(role_id)] if role_id else False, everyone=False)
 
         if action.kind == "post":
-            content = ping_content(event, mentions, announce=True) if action.ping else None
+            content = role_text or (ping_content(event, mentions, announce=True) if user_ping else None)
             message = await channel.send(content=content, embed=embed, view=view, allowed_mentions=allowed)
-            self.save(event["id"], message.id, status, action.ping and bool(mentions))
+            self.save(event["id"], message.id, status, user_ping and bool(mentions))
             log.info("Sortie annoncée : %s %s (%s)", event.get("title"), event.get("short"), status)
             return
 
@@ -127,11 +136,13 @@ class MediaReleasesCog(commands.Cog):
             self.db.commit()
             return
         pinged = False
-        if action.ping and mentions:
-            # Edits never notify anyone: a reply does.
+        # Edits never notify anyone: a reply does.
+        if user_ping and mentions:
             await message.reply(ping_content(event, mentions, announce=False), allowed_mentions=allowed,
                                 mention_author=False)
             pinged = True
+        if role_text:
+            await message.reply(role_text, allowed_mentions=allowed, mention_author=False)
         self.save(event["id"], None, status, pinged)
         log.info("Sortie mise à jour : %s %s → %s", event.get("title"), event.get("short"), status)
 

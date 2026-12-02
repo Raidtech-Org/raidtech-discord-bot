@@ -119,6 +119,7 @@ class MediaReleasesConfig:
     poll_seconds: int
     lookback_days: int
     db_path: Path
+    role_id: int | None = None
 
     @classmethod
     def from_env(cls):
@@ -135,6 +136,52 @@ class MediaReleasesConfig:
             lookback_days=positive_int("MEDIA_RELEASES_LOOKBACK_DAYS", 2),
             db_path=Path(os.getenv(
                 "MEDIA_RELEASES_DB_PATH", "/app/data/media_releases/releases.db")),
+            role_id=optional_int("MEDIA_RELEASES_ROLE_ID"),
+        )
+
+
+@dataclass(frozen=True)
+class JellyfinLibraryConfig:
+    """Announces what arrives in Jellyfin, grouped per series."""
+    channel_id: int
+    jellyfin_url: str
+    jellyfin_api_key: str
+    jellyfin_public_url: str
+    seerr_url: str | None
+    seerr_api_key: str | None
+    seerr_public_url: str | None
+    anime_libraries: tuple[str, ...]
+    poll_seconds: int
+    quiet_minutes: int
+    merge_hours: int
+    watching_days: int
+    db_path: Path
+
+    @classmethod
+    def from_env(cls):
+        channel_id = optional_int("JELLYFIN_LIBRARY_CHANNEL_ID")
+        url = (optional("JELLYFIN_URL") or "").rstrip("/")
+        api_key = optional("JELLYFIN_API_KEY")
+        if not (channel_id and url and api_key):
+            return None
+        seerr_url = (optional("SEERR_URL") or "").rstrip("/") or None
+        return cls(
+            channel_id=channel_id,
+            jellyfin_url=url,
+            jellyfin_api_key=api_key,
+            jellyfin_public_url=(optional("JELLYFIN_PUBLIC_URL") or url).rstrip("/"),
+            seerr_url=seerr_url,
+            seerr_api_key=optional("SEERR_API_KEY"),
+            seerr_public_url=(optional("SEERR_PUBLIC_URL") or seerr_url or "").rstrip("/") or None,
+            anime_libraries=tuple(
+                name.strip().lower()
+                for name in os.getenv("JELLYFIN_ANIME_LIBRARIES", "anime").split(",") if name.strip()),
+            poll_seconds=positive_int("JELLYFIN_LIBRARY_POLL_SECONDS", 120),
+            quiet_minutes=positive_int("JELLYFIN_LIBRARY_QUIET_MINUTES", 15),
+            merge_hours=positive_int("JELLYFIN_LIBRARY_MERGE_HOURS", 6),
+            watching_days=positive_int("WATCHING_DAYS", 60),
+            db_path=Path(os.getenv(
+                "JELLYFIN_LIBRARY_DB_PATH", "/app/data/jellyfin_library/library.db")),
         )
 
 
@@ -147,6 +194,7 @@ class Settings:
     guild_id: int | None = None
     identity: IdentityConfig | None = None
     media_releases: MediaReleasesConfig | None = None
+    jellyfin_library: JellyfinLibraryConfig | None = None
 
     @classmethod
     def from_env(cls):
@@ -166,6 +214,7 @@ class Settings:
             guild_id=optional_int("DISCORD_GUILD_ID"),
             identity=IdentityConfig.from_env(),
             media_releases=MediaReleasesConfig.from_env(),
+            jellyfin_library=JellyfinLibraryConfig.from_env(),
 
             kuma=KumaConfig(
                 channel_id=positive_int(

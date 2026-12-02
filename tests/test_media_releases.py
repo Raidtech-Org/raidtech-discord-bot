@@ -151,6 +151,34 @@ def test_cog_posts_then_edits_and_pings_with_a_reply(tmp_path):
     asyncio.run(scenario())
 
 
+def test_role_is_pinged_for_releases_to_add_and_users_left_to_jellyfin_library(tmp_path):
+    async def scenario():
+        cog, channel = make_cog(tmp_path)
+        cog.settings.role_id = 42
+        cog.bot.settings.jellyfin_library = SimpleNamespace()  # it pings people on arrival
+        payload = {"today": TODAY, "events": [event()]}
+        await cog.process(payload)
+        assert channel.sent[0].kwargs["content"] == (
+            "📥 <@&42> À ajouter : **Show** · S01E05 (sortie le 04/12), pas encore sur Jellyfin.")
+
+        payload["events"] = [event(missing=True)]
+        await cog.process(payload)
+        assert channel.sent[0].replies == ["⚠️ <@&42> **Show** · S01E05 est toujours absent de Jellyfin."]
+
+        payload["events"] = [event(available=True)]
+        await cog.process(payload)  # edited, but nobody pinged here
+        assert len(channel.sent[0].edits) == 2 and len(channel.sent[0].replies) == 1
+        cog.db.close()
+
+    asyncio.run(scenario())
+
+
+def test_role_ping_plan():
+    actions = plan([event("a"), event("b", available=True), event("m", kind="movie", short="Cinéma")],
+                   {}, TODAY, initialized=True, lookback_days=2)
+    assert [(a.event["id"], a.role_ping) for a in actions] == [("a", True), ("b", False), ("m", False)]
+
+
 def test_cog_waits_for_the_identity_directory(tmp_path):
     async def scenario():
         cog, channel = make_cog(tmp_path)

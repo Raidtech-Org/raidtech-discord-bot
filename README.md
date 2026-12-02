@@ -57,9 +57,20 @@ Link Discord once, use it everywhere in Raidtech.
 Announces what comes out, and tells the people who care.
 
 - One message per release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar), edited as it moves from *pending* to *available in Jellyfin* (or *missing*).
-- Pings people once, when it becomes available: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series.
+- Pings an admin role when a release is out but not in Jellyfin yet, and again when it goes missing.
+- Pings people once, when it becomes available: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series (only when Jellyfin library is off, otherwise that module does it).
 - Buttons to open the media in Jellyfin, Seerr and the calendar.
 - The first run records the backlog silently instead of flooding the channel.
+
+### 🍿 Jellyfin library (optional)
+
+Announces what arrives in Jellyfin, without flooding the channel.
+
+- One message per movie, and one per series batch: episodes are grouped until nothing new arrived for a few minutes, and late episodes edit the message instead of posting again.
+- Says what came in: `S02E05 · Title`, `Saison 2 · E01 → E04`, `📦 Saison 2 complète`, `📦 Saisons 1 à 3 complètes`, with a badge (*Nouvelle série*, *Nouvelle saison*, *Saison complète*, *Nouveaux épisodes*).
+- Movie / series / anime styles, poster and backdrop, genres, runtime, rating, quality (4K, HDR), audio and subtitle languages.
+- Pings the people concerned once: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series.
+- A replaced file (better version) is not announced again. The first run records the existing library silently.
 
 ### 🧩 Modular by design
 
@@ -99,9 +110,14 @@ Raidtech Discord Bot
 │   │   ├── resolver.py
 │   │   └── service.py
 │   │
-│   └── media_releases/        Release announcements from Raidtech Calendar
+│   ├── media_releases/        Release announcements from Raidtech Calendar
+│   │   ├── __init__.py
+│   │   └── logic.py
+│   │
+│   └── jellyfin_library/      What arrives in Jellyfin, grouped per series
 │       ├── __init__.py
-│       └── logic.py
+│       ├── logic.py
+│       └── sources.py
 │
 ├── tests/                     pytest suite for the optional modules
 ├── data/                      Runtime data (not versioned)
@@ -212,7 +228,7 @@ These modules only load when configured, so the bot keeps working without them.
 | `DISCORD_LINK_URL` | Link page shown by `/lier` (Jellyfin preferences, where the RPC panel lives) |
 | `IDENTITY_REFRESH_SECONDS` | Refresh interval (default: `600`) |
 
-**📺 Media releases**: posts each release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar) in a channel, as one message that is edited as it moves from *pending* to *available in Jellyfin* (or *missing*). People who requested the media on Seerr, have it in their watchlist or favorites, or watched the series recently are pinged once, when it becomes available. The first run never floods the channel with the backlog.
+**📺 Media releases**: posts each release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar) in a channel, as one message that is edited as it moves from *pending* to *available in Jellyfin* (or *missing*). People who requested the media on Seerr, have it in their watchlist or favorites, or watched the series recently are pinged once, when it becomes available (by Jellyfin library instead when that module is on). The role in `MEDIA_RELEASES_ROLE_ID` is pinged when a release is out but not in Jellyfin yet, and again when it goes missing. The first run never floods the channel with the backlog.
 
 | Variable | Description |
 |---|---|
@@ -221,6 +237,21 @@ These modules only load when configured, so the bot keeps working without them.
 | `CALENDAR_API_TOKEN` | Same value as `BOT_API_TOKEN` in the calendar |
 | `MEDIA_RELEASES_POLL_SECONDS` | Polling interval (default: `300`) |
 | `MEDIA_RELEASES_LOOKBACK_DAYS` | Releases older than this are not announced late (default: `2`) |
+| `MEDIA_RELEASES_ROLE_ID` | Role pinged when a release is out but not in Jellyfin, then when it goes missing (optional) |
+
+**🍿 Jellyfin library**: announces what arrives in Jellyfin, grouped per series, and pings the people concerned. Seerr (`SEERR_URL`, `SEERR_API_KEY`) is optional but recommended: it gives TMDB images, the Seerr button, "season complete" detection and Seerr requesters / watchlists.
+
+| Variable | Description |
+|---|---|
+| `JELLYFIN_LIBRARY_CHANNEL_ID` | Channel receiving the announcements |
+| `JELLYFIN_URL`, `JELLYFIN_API_KEY` | Jellyfin API, as reached from the container |
+| `JELLYFIN_PUBLIC_URL` | Jellyfin URL used for links (default: `JELLYFIN_URL`) |
+| `SEERR_PUBLIC_URL` | Seerr URL used for links (default: `SEERR_URL`) |
+| `JELLYFIN_ANIME_LIBRARIES` | Library names (comma separated, matched inside the name) shown as anime (default: `anime`) |
+| `JELLYFIN_LIBRARY_POLL_SECONDS` | Polling interval (default: `120`) |
+| `JELLYFIN_LIBRARY_QUIET_MINUTES` | Wait after the last new episode of a series before announcing (default: `15`) |
+| `JELLYFIN_LIBRARY_MERGE_HOURS` | Later episodes edit the announcement within this window (default: `6`) |
+| `WATCHING_DAYS` | A user who played an episode within this many days watches the series (default: `60`) |
 
 `DISCORD_GUILD_ID` (optional) registers slash commands on that server instantly. Without it they are registered globally, which can take up to an hour.
 
@@ -251,6 +282,7 @@ The Compose file mounts module data outside the container:
 | `./data/roadmap` | `/app/data/roadmap` | SQLite release history |
 | `./data/identity` | `/app/data/identity` | People who turned mentions off (`/notifs off`) |
 | `./data/media_releases` | `/app/data/media_releases` | Posted announcement messages and their status |
+| `./data/jellyfin_library` | `/app/data/jellyfin_library` | Known Jellyfin items, pending batches and posted messages |
 | TwoFactorAuth `users` folder | `/twofactor` (read-only) | JellyfinSecurity links, read by the Identity module |
 
 Keep the `data/` directory when updating or recreating the container. It contains state that prevents duplicate messages and allows the dashboard to reuse its existing Discord message.

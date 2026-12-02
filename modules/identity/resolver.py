@@ -138,6 +138,16 @@ REASON_LABELS = {
 }
 
 
+def mention_lines(mentions: list[tuple[str, list[str]]], unlinked: int) -> str:
+    """Embed field listing who is concerned and why (mentions in embeds never notify)."""
+    lines = [f"<@{discord_id}> · {', '.join(REASON_LABELS.get(r, r) for r in reasons)}"
+             for discord_id, reasons in mentions]
+    if unlinked:
+        lines.append(f"+ {unlinked} personne{'s' if unlinked > 1 else ''} sans Discord lié")
+    text = "\n".join(lines)
+    return text if len(text) <= 1024 else text[:1000].rsplit("\n", 1)[0] + "\n…"
+
+
 def resolve_audience(directory: Directory, audience: list[dict], muted: set[str]):
     """Calendar audience → (mentions [(discord_id, reasons)], unlinked_count)."""
     mentions: dict[str, set[str]] = {}
