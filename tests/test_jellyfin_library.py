@@ -10,6 +10,7 @@ from modules.jellyfin_library.logic import (
     badge, build_embed, describe, due_groups, fulfilled_requests, normalize, ranges, season_parts,
     short_summary, should_merge, stream_info, summary_lines,
 )
+from modules.jellyfin_library.sources import Jellyfin
 
 NOW = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
 
@@ -393,5 +394,23 @@ def test_movie_dm_and_failures_do_not_repeat_the_announcement(tmp_path):
         assert closed.attempts == broken.attempts == users[3].attempts == 1
         assert "Le film que tu as demandé" in users[3].received[0]["embed"].description
         cog.db.close()
+
+    asyncio.run(scenario())
+
+
+def test_library_queries_do_not_collapse_collections():
+    """Otherwise Jellyfin returns "Taken Collection" and the new movie is never seen."""
+    async def scenario():
+        jellyfin, queries = Jellyfin(None, "https://jf.test", "k"), []
+
+        async def get(path, params=None):
+            queries.append(params)
+            return {"Items": [], "TotalRecordCount": 0}
+
+        jellyfin.get = get
+        await jellyfin.all_media()
+        await jellyfin.changed_media(NOW)
+        assert len(queries) == 3
+        assert all(q.get("CollapseBoxSetItems") == "false" for q in queries)
 
     asyncio.run(scenario())
