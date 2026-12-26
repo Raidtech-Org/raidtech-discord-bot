@@ -44,12 +44,14 @@ class Jellyfin:
         """Every movie and episode, with as little data as possible (first run only)."""
         return await self._paged({
             "Recursive": "true", "IncludeItemTypes": "Movie,Episode", "IsMissing": "false",
-            "Fields": "ProviderIds", "EnableImages": "false", "EnableUserData": "false",
+            "CollapseBoxSetItems": "false", "Fields": "ProviderIds", "EnableImages": "false", "EnableUserData": "false",
         }, page_size=1000)
 
     async def changed_media(self, since: datetime):
         """Movies and episodes saved since `since`, plus the 100 newest (belt and braces)."""
+        # Without CollapseBoxSetItems=false, Jellyfin returns the collection instead of its movies.
         common = {"Recursive": "true", "IncludeItemTypes": "Movie,Episode", "IsMissing": "false",
+                  "CollapseBoxSetItems": "false",
                   "Fields": ITEM_FIELDS, "EnableImages": "false", "EnableUserData": "false"}
         changed = await self._paged({
             **common, "MinDateLastSaved": since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")})
