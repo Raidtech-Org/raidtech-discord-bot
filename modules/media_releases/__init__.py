@@ -8,7 +8,7 @@ from discord.ext import commands, tasks
 
 from core.text import only_users
 
-from .logic import Record, build_embed, link_buttons, ping_content, plan, role_ping_content, status_of
+from .logic import Record, build_embed, is_out, link_buttons, ping_content, plan, role_ping_content, status_of
 
 log = logging.getLogger("raidtech.media_releases")
 
@@ -127,7 +127,8 @@ class MediaReleasesCog(commands.Cog):
         channel = await self.channel()
         embed, view, mentions = self.render(event, status, calendar_url)
         role_id = getattr(self.settings, "role_id", None)
-        role_text = role_ping_content(event, status, role_id) if action.role_ping and role_id else None
+        role_text = (role_ping_content(event, status, role_id, self.bot.settings.timezone)
+                     if action.role_ping and role_id else None)
         user_ping = action.ping and self.ping_users
         allowed = only_users(mentions, roles=[discord.Object(role_id)] if role_id else False)
 
@@ -167,7 +168,7 @@ class MediaReleasesCog(commands.Cog):
             return
         initialized = self.initialized()
         actions = plan(payload["events"], self.records(), payload["today"], initialized,
-                       self.settings.lookback_days, self.failed())
+                       self.settings.lookback_days, self.failed(), self.bot.settings.timezone)
         for action in actions:
             try:
                 await self.execute(action, payload.get("calendar_url"))
@@ -194,7 +195,7 @@ class MediaReleasesCog(commands.Cog):
         found = []
         for event in payload["events"]:
             status = status_of(event)
-            if event["date"] > payload["today"] or status not in ("pending", "missing"):
+            if not is_out(event, self.bot.settings.timezone) or status not in ("pending", "missing"):
                 continue
             record = records.get(event["id"])
             found.append({"title": event.get("title") or "Sortie", "short": event.get("short") or "",

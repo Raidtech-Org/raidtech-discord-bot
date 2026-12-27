@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from core.text import plain
 from modules.identity.resolver import mention_lines  # noqa: F401 (re-exported)
+
+# Local hour a release comes out when only its day is known (movies, many streaming services).
+DEFAULT_HOUR = 9
 
 STATUS_TEXT = {
     "available": "✅ Disponible sur Jellyfin",
@@ -32,6 +35,22 @@ def status_of(event: dict) -> str:
     return "pending"
 
 
+def air_time(event: dict) -> datetime | None:
+    """When the release comes out, if the calendar knows more than the day."""
+    try:
+        parsed = datetime.fromisoformat(event.get("airs_at") or "")
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def is_out(event: dict, tz: str, now: datetime | None = None) -> bool:
+    """Out at its air time when known (it can fall on the day before or after), else at DEFAULT_HOUR."""
+    out_at = air_time(event) or datetime.combine(
+        date.fromisoformat(event["date"]), time(DEFAULT_HOUR), ZoneInfo(tz))
+    return out_at <= (now or datetime.now(timezone.utc))
+
+
 @dataclass
 class Record:
     message_id: int | None
@@ -49,10 +68,11 @@ class Action:
 
 
 def plan(events: list[dict], records: dict[str, Record], today: str, initialized: bool,
-         lookback_days: int, retry: frozenset[str] | set[str] = frozenset()) -> list[Action]:
+         lookback_days: int, retry: frozenset[str] | set[str] = frozenset(),
+         tz: str = "Europe/Paris", now: datetime | None = None) -> list[Action]:
     """Decide what to post, edit or just remember.
 
-    - Only released items (date ≤ today) are announced, one message each.
+    - Only released items are announced (see is_out), one message each.
     - On the very first run, older releases are remembered silently (no backlog flood).
     - `retry`: events whose post failed. They are still owed a message, however old they are now.
     - People are pinged once, when the item is actually watchable (available).
@@ -61,10 +81,11 @@ def plan(events: list[dict], records: dict[str, Record], today: str, initialized
     oldest = (date.fromisoformat(today) - timedelta(days=lookback_days)).isoformat()
     actions = []
     for event in events:
-        if event["date"] > today:
+        record = records.get(event["id"])
+        # Once handled, a release stays so even if its air time moves.
+        if record is None and not is_out(event, tz, now):
             continue
         status = status_of(event)
-        record = records.get(event["id"])
         if record is None:
             too_old = (not initialized and event["date"] < today) or event["date"] < oldest
             if too_old and event["id"] not in retry:
@@ -79,8 +100,13 @@ def plan(events: list[dict], records: dict[str, Record], today: str, initialized
     return actions
 
 
-def release_timestamp(day: str, tz: str) -> int:
-    return int(datetime.combine(date.fromisoformat(day), time(12), ZoneInfo(tz)).timestamp())
+def release_text(event: dict, tz: str) -> str:
+    """Discord timestamp: day and time when the air time is known, else the day."""
+    airs_at = air_time(event)
+    if airs_at:
+        return f"📅 <t:{int(airs_at.timestamp())}:f>"
+    noon = datetime.combine(date.fromisoformat(event["date"]), time(12), ZoneInfo(tz))
+    return f"📅 <t:{int(noon.timestamp())}:D>"
 
 
 def build_embed(event: dict, status: str, mentions, unlinked: int, tz: str) -> dict:
@@ -96,7 +122,7 @@ def build_embed(event: dict, status: str, mentions, unlinked: int, tz: str) -> d
         "description": f"**{plain(event.get('subtitle'))}**" + (f"\n\n{overview}" if overview else ""),
         "color": STATUS_COLOR[status],
         "fields": [
-            {"name": "SORTIE", "value": f"📅 <t:{release_timestamp(event['date'], tz)}:D>", "inline": True},
+            {"name": "SORTIE", "value": release_text(event, tz), "inline": True},
             {"name": "STATUT", "value": STATUS_TEXT[status], "inline": True},
         ],
         "footer": {"text": "RAIDTECH • CALENDRIER DES SORTIES"},
@@ -123,12 +149,14 @@ def link_buttons(event: dict, status: str, calendar_url: str | None) -> list[tup
     return buttons
 
 
-def role_ping_content(event: dict, status: str, role_id: int) -> str:
+def role_ping_content(event: dict, status: str, role_id: int, tz: str) -> str:
     label = f"**{plain(event.get('title'))}** · {plain(event.get('short'))}"
     if status == "missing":
         return f"⚠️ <@&{role_id}> {label} est toujours absent de Jellyfin."
-    day = date.fromisoformat(event["date"]).strftime("%d/%m")
-    return f"📥 <@&{role_id}> À ajouter : {label} (sortie le {day}), pas encore sur Jellyfin."
+    airs_at = air_time(event)
+    out = (airs_at.astimezone(ZoneInfo(tz)).strftime("%d/%m à %H:%M") if airs_at
+           else date.fromisoformat(event["date"]).strftime("%d/%m"))
+    return f"📥 <@&{role_id}> À ajouter : {label} (sortie le {out}), pas encore sur Jellyfin."
 
 
 def ping_content(event: dict, mentions, announce: bool) -> str | None:

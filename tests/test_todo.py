@@ -71,7 +71,7 @@ def test_outstanding_requests_include_old_ones_and_merge_duplicates(tmp_path):
 
 def test_outstanding_releases(tmp_path):
     async def scenario():
-        bot = SimpleNamespace(settings=SimpleNamespace(media_releases=SimpleNamespace(
+        bot = SimpleNamespace(settings=SimpleNamespace(timezone="Europe/Paris", media_releases=SimpleNamespace(
             db_path=Path(tmp_path) / "r.db", channel_id=3)))
         cog = MediaReleasesCog(bot)
         cog.db = releases_db(bot.settings.media_releases.db_path)
@@ -82,7 +82,7 @@ def test_outstanding_releases(tmp_path):
         async def fetch():
             return {"today": "2026-12-04", "events": [
                 event("missing", "2026-12-01", missing=True), event("ok", "2026-12-02", available=True),
-                event("pending", "2026-12-04"), event("future", "2026-12-05"),
+                event("pending", "2026-12-04"), event("future", "2099-12-05"),
                 {**event("cinema", "2026-12-03"), "kind": "movie", "short": "Cinéma"}]}
 
         cog.fetch = fetch

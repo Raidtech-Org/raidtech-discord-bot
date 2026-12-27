@@ -61,6 +61,7 @@ Link Discord once, use it everywhere in Raidtech.
 Announces what comes out, and tells the people who care.
 
 - One message per release from [Raidtech Calendar](https://github.com/raidoudou/raidtech-calendar), edited as it moves from *pending* to *available in Jellyfin* (or *missing*).
+- Announced when the episode airs if the calendar knows its time, otherwise at 09:00 on its release day.
 - Pings an admin role when a release is out but not in Jellyfin yet, and again when it goes missing.
 - Pings people once, when it becomes available: Seerr requesters and watchlists, Jellyfin favorites, recent viewers of the series (only when Jellyfin library is off, otherwise that module does it).
 - Buttons to open the media in Jellyfin, Seerr and the calendar.

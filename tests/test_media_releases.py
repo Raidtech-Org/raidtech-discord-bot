@@ -1,11 +1,13 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import discord
 
 from modules.media_releases import MediaReleasesCog, database
-from modules.media_releases.logic import Record, build_embed, link_buttons, mention_lines, plan
+from modules.media_releases.logic import (Record, build_embed, link_buttons, mention_lines, plan,
+                                          role_ping_content)
 
 TODAY = "2026-12-04"
 
@@ -28,7 +30,8 @@ def kinds(actions):
 
 def test_first_run_only_announces_today():
     events = [event("old", "2026-12-02"), event("today"), event("tomorrow", "2026-12-05")]
-    assert kinds(plan(events, {}, TODAY, initialized=False, lookback_days=2)) == [
+    assert kinds(plan(events, {}, TODAY, initialized=False, lookback_days=2,
+                      now=datetime(2026, 12, 4, 12, tzinfo=timezone.utc))) == [
         ("silent", "old", "pending", False),
         ("post", "today", "pending", False),
     ]
@@ -57,7 +60,45 @@ def test_cinema_release_never_pings():
     assert kinds(plan([movie], {}, TODAY, initialized=True, lookback_days=2)) == [("post", "m", "cinema", False)]
 
 
+def test_release_waits_for_its_air_time():
+    airs_at = datetime(2026, 12, 5, 2, tzinfo=timezone.utc)  # 21:00 in New York on the 4th
+    release = {**event("a"), "airs_at": airs_at.isoformat()}
+
+    def planned(today, now, records=None):
+        return [a.kind for a in plan([release], records or {}, today, True, 2, now=now)]
+
+    assert planned(TODAY, airs_at - timedelta(hours=12)) == []
+    assert planned("2026-12-05", airs_at - timedelta(minutes=1)) == []
+    assert planned("2026-12-05", airs_at) == ["post"]
+    # Already announced: updates do not wait.
+    release["available"] = True
+    assert planned(TODAY, airs_at - timedelta(hours=12), {"a": Record(1, "pending", False)}) == ["update"]
+
+
+def test_release_without_a_time_waits_for_nine_local_time():
+    def planned(hour, minute):
+        now = datetime(2026, 12, 4, hour, minute, tzinfo=timezone.utc)
+        return [a.kind for a in plan([event()], {}, TODAY, True, 2, tz="Europe/Paris", now=now)]
+
+    assert planned(7, 59) == []
+    assert planned(8, 0) == ["post"]  # 09:00 in Paris
+
+
+def test_release_airing_the_evening_before_its_day():
+    release = {**event("a", "2026-12-05"), "airs_at": "2026-12-04T16:30:00+00:00"}
+    now = datetime(2026, 12, 4, 16, 30, tzinfo=timezone.utc)
+    assert [a.kind for a in plan([release], {}, TODAY, True, 2, now=now)] == ["post"]
+
+
 # ------------------------------------------------------------------ formatting
+
+def test_air_time_is_shown_when_known():
+    release = {**event(), "airs_at": "2026-12-05T02:00:00+00:00"}
+    fields = {f["name"]: f["value"] for f in build_embed(release, "pending", [], 0, "Europe/Paris")["fields"]}
+    assert fields["SORTIE"] == "📅 <t:1796436000:f>"
+    assert "(sortie le 05/12 à 03:00)" in role_ping_content(release, "pending", 42, "Europe/Paris")
+    assert "(sortie le 04/12)" in role_ping_content(event(), "pending", 42, "Europe/Paris")
+
 
 def test_embed_and_buttons():
     embed = build_embed(event(available=True), "available", [("111", ["requested", "watching"])], 2, "Europe/Paris")

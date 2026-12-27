@@ -28,7 +28,7 @@ def test_outside_text_is_escaped_in_every_message():
     harmless(role_ping(42, media, [], "Raid").replace("<@&42>", ""))
     harmless(role_ping(42, {"title": "Arcane"}, [], EVIL).replace("<@&42>", ""))
     harmless(ping_content(media, [("111", ["requested"])]))
-    harmless(role_ping_content({"title": EVIL, "short": "S01E01", "date": "2026-12-01"}, "missing", 42))
+    harmless(role_ping_content({"title": EVIL, "short": "S01E01", "date": "2026-12-01"}, "missing", 42, "Europe/Paris"))
 
 
 def test_requester_name_is_escaped_in_the_request_embed():
